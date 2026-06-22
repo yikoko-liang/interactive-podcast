@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>互动播客 · 体验台</title>
+<style>
+  :root{
+    --bg:#0f1729; --panel:#16203a; --panel2:#1d2b4a; --line:#2a3a5e;
+    --text:#e6edf7; --muted:#9fb0cc; --accent:#4f8cff; --accent2:#22c55e;
+    --warn:#f59e0b; --danger:#ef4444; --purple:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif;
+       background:linear-gradient(160deg,#0c1322,#101b34);color:var(--text);height:100vh;overflow:hidden}
+  .wrap{display:grid;grid-template-columns:340px 1fr;height:100vh}
+  /* 左栏 */
+  .side{background:var(--panel);border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+  h1{font-size:18px;margin:0 0 2px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:6px}
+  label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+  textarea,input,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+       border-radius:10px;padding:10px;font-size:13px;outline:none}
+  textarea{height:150px;resize:vertical;line-height:1.5}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  button{cursor:pointer;border:none;border-radius:10px;padding:11px 12px;font-size:14px;font-weight:600;color:#fff;transition:.15s;opacity:1}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .btn-gen{background:var(--accent)} .btn-gen:hover{filter:brightness(1.1)}
+  .btn-start{background:var(--accent2)} .btn-stop{background:var(--danger)} .btn-pause{background:#d97706}
+  .addrow{display:flex;gap:8px;margin-top:4px}
+  .addrow input{flex:1}
+  .btn-add{flex:0 0 auto;background:var(--accent);padding:10px 14px;font-size:13px}
+  .btn-add:hover{filter:brightness(1.1)}
+  .paste{margin-top:8px}
+  .paste summary{cursor:pointer;color:var(--muted);font-size:12px;padding:4px 0;outline:none}
+  .paste textarea{height:90px;margin-top:6px}
+  .paste .btn-add{margin-top:6px;width:100%}
+  .drop{margin-top:8px;border:1.5px dashed var(--line);border-radius:10px;padding:14px 10px;text-align:center;color:var(--muted);font-size:12.5px;cursor:pointer;transition:.15s;background:var(--panel2);line-height:1.7}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--text);background:#1b2a47}
+  .drop .ds{font-size:11px;color:var(--muted)}
+  .files{margin-top:8px;display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto}
+  .files .none{color:var(--muted);font-size:12px;text-align:center;padding:10px}
+  .frow{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .frow input[type=checkbox]{width:auto;cursor:pointer}
+  .frow .ic{width:18px;text-align:center}
+  .frow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .frow .sz{color:var(--muted);font-size:11px;white-space:nowrap}
+  .frow .x{cursor:pointer;color:var(--danger);font-weight:700;padding:0 2px}
+  .hint{font-size:11px;color:var(--muted);line-height:1.6}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b;margin-right:6px;vertical-align:middle}
+  .dot.on{background:var(--accent2)} .dot.off{background:#64748b}
+  /* 右栏 */
+  .main{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+  .badge{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.4px;background:#334155}
+  .badge.PLAYING{background:#15803d}.badge.LISTENING{background:#b45309}.badge.THINKING,.badge.GENERATING{background:#1d4ed8}
+  .badge.ANSWERING{background:#9333ea}.badge.REPLAN{background:#7c3aed}.badge.READY{background:#0e7490}.badge.IDLE{background:#475569}.badge.PAUSED{background:#6b7280}
+  .now{color:var(--muted);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:0;overflow:hidden}
+  .pane{padding:16px 20px;overflow:auto}
+  .pane.left{border-right:1px solid var(--line)}
+  .pane h3{margin:0 0 12px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  /* 脚本行 */
+  .line{padding:9px 12px;border-radius:10px;margin-bottom:7px;background:var(--panel);border:1px solid transparent;font-size:14px;line-height:1.6}
+  .line .who{font-size:11px;color:var(--muted);margin-bottom:2px}
+  .line.A .who{color:#60a5fa}.line.B .who{color:#34d399}
+  .line.cur{border-color:var(--accent);background:#13233f;box-shadow:0 0 0 1px var(--accent) inset}
+  .line.done{opacity:.5}
+  .line.new{border-color:var(--purple);background:#1e1b39}
+  .replan-tag{display:inline-block;font-size:10px;color:#c4b5fd;border:1px solid #5b21b6;border-radius:6px;padding:1px 6px;margin-left:8px}
+  /* 对话气泡 */
+  .bub{max-width:90%;padding:10px 13px;border-radius:12px;margin-bottom:10px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+  .bub.user{background:#1e3a5f;margin-left:auto;border-bottom-right-radius:3px}
+  .bub.host{background:#2a2150;border-bottom-left-radius:3px}
+  .bub .tag{font-size:11px;color:var(--muted);margin-bottom:3px}
+  .cap{color:var(--warn);font-size:13px;font-style:italic;min-height:18px}
+  .empty{color:var(--muted);font-size:13px;text-align:center;margin-top:30px}
+  .sysnote{text-align:center;color:var(--purple);font-size:12px;margin:10px 0;padding:6px;background:rgba(167,139,250,.08);border-radius:8px}
+  /* 右栏可滚动 + 底部文字打断输入 */
+  .pane.right2{display:flex;flex-direction:column;overflow:hidden}
+  .pane.right2 .log{flex:1;overflow:auto;margin-bottom:10px}
+  .composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+  .composer input{flex:1}
+  .btn-send{flex:0 0 auto;background:var(--accent);padding:11px 18px}
+  .btn-send:hover{filter:brightness(1.1)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 左栏：输入与控制 -->
+  <aside class="side">
+    <div>
+      <h1>互动播客 · 体验台</h1>
+      <div class="sub">DeepSeek · Qwen-ASR · CosyVoice · 全流式可打断</div>
+    </div>
+
+    <div>
+      <label>添加资料到工作区（链接 / 文件 / 文本）</label>
+      <div class="addrow">
+        <input id="linkInput" type="text" autocomplete="off" placeholder="粘贴网页 / 公众号 / 视频 链接…" />
+        <button id="addLink" class="btn-add">添加</button>
+      </div>
+      <div id="drop" class="drop">⬆️ 或拖拽文件到此上传<br><span class="ds">图片→OCR · 音视频→转写 · PDF（可多选）</span></div>
+      <input id="file" type="file" accept="image/*,audio/*,video/*,.pdf" hidden multiple />
+      <details class="paste">
+        <summary>或粘贴文本…</summary>
+        <textarea id="source" placeholder="粘贴正文（如公众号抓取失败时，复制正文贴这里）"></textarea>
+        <button id="addText" class="btn-add">添加文本到工作区</button>
+      </details>
+    </div>
+
+    <div>
+      <label>工作区 · 勾选 1 个或多个生成</label>
+      <div id="files" class="files"></div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>时长（分钟）</label>
+        <select id="minutes">
+          <option>2</option><option selected>4</option><option>6</option><option>8</option>
+        </select>
+      </div>
+      <div>
+        <label>连接</label>
+        <div style="padding:9px 0;font-size:13px"><span id="connDot" class="dot off"></span><span id="connTxt">未连接</span></div>
+      </div>
+    </div>
+
+    <button id="btnGen" class="btn-gen">① 生成播客</button>
+    <button id="btnStart" class="btn-start" disabled>② 开始播放 · 进入实时</button>
+    <button id="btnPause" class="btn-pause" disabled>⏸ 暂停</button>
+    <button id="btnStop" class="btn-stop" disabled>停止（从头）</button>
+
+    <div class="hint">
+      <p><b>怎么玩：</b>① 填资料→生成脚本；② 点“开始播放”，开始念播客；念的过程中<b>直接开口说话即可打断</b>，主持人会停下、基于资料即时回答，并据此<b>动态调整后续内容</b>。</p>
+      <p>🎧 <b>请戴耳机</b>：未戴耳机时扬声器声音会被麦克风拾取，造成误打断。</p>
+      <p>🎙️ 需授权麦克风权限；推荐 Chrome / Edge。</p>
+    </div>
+  </aside>
+
+  <!-- 右栏：脚本 + 实时对话 -->
+  <main class="main">
+    <div class="topbar">
+      <span id="badge" class="badge IDLE">IDLE</span>
+      <span id="now" class="now">尚未开始</span>
+      <span style="font-size:12px;color:var(--muted)"><span id="micDot" class="dot off"></span><span id="micTxt">麦克风关闭</span></span>
+    </div>
+    <div class="panes">
+      <section class="pane left">
+        <h3>播客脚本</h3>
+        <div id="script"><div class="empty">先在左侧生成播客</div></div>
+      </section>
+      <section class="pane right2">
+        <h3>实时对话</h3>
+        <div class="cap" id="cap"></div>
+        <div id="log" class="log"><div class="empty">开始播放后，开口说话或在下方打字即可打断提问</div></div>
+        <div class="composer">
+          <input id="qbox" type="text" autocomplete="off" placeholder="不开麦？打字也能打断提问，回车发送…" />
+          <button id="qsend" class="btn-send">发送</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+// ---------------- WebSocket ----------------
+let ws, wsReady=false;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = ()=>{ wsReady=true; setConn(true); };
+  ws.onclose = ()=>{ wsReady=false; setConn(false); setTimeout(connect,1500); };
+  ws.onerror = ()=>{ setConn(false); };
+  ws.onmessage = (ev)=>{
+    if (ev.data instanceof ArrayBuffer){ player.enqueue(ev.data); }
+    else { try{ handle(JSON.parse(ev.data)); }catch(e){ console.warn(e); } }
+  };
+}
+function sendJSON(o){ if(wsReady) ws.send(JSON.stringify(o)); }
+
+// ---------------- 24k 流式播放器 ----------------
+class PCMPlayer{
+  constructor(rate=24000){ this.rate=rate; this.ctx=null; this.next=0; this.sources=new Set(); }
+  ensure(){ if(!this.ctx){ this.ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:this.rate}); this.next=this.ctx.currentTime; } }
+  resume(){ this.ensure(); if(this.ctx.state==="suspended") this.ctx.resume(); }
+  enqueue(buf){
+    this.ensure();
+    const i16=new Int16Array(buf); if(!i16.length) return;
+    const f32=new Float32Array(i16.length);
+    for(let i=0;i<i16.length;i++) f32[i]=i16[i]/32768;
+    const ab=this.ctx.createBuffer(1,f32.length,this.rate);
+    ab.copyToChannel(f32,0);
+    const src=this.ctx.createBufferSource(); src.buffer=ab; src.connect(this.ctx.destination);
+    const t=Math.max(this.next,this.ctx.currentTime); src.start(t); this.next=t+ab.duration;
+    this.sources.add(src); src.onended=()=>this.sources.delete(src);
+  }
+  flush(){ if(!this.ctx) return; for(const s of this.sources){ try{s.stop();}catch(e){} } this.sources.clear(); this.next=this.ctx.currentTime; }
+}
+const player = new PCMPlayer(24000);
+
+// ---------------- 麦克风采集（重采样到 16k）----------------
+let micCtx=null, micNode=null, micStream=null, micActive=false;
+let micBuf=[], micBufLen=0;   // 累积到 ~100ms 再发，降低发包频率
+function floatToInt16(f32){ const o=new Int16Array(f32.length); for(let i=0;i<f32.length;i++){ let s=Math.max(-1,Math.min(1,f32[i])); o[i]=s<0?s*0x8000:s*0x7FFF; } return o; }
+function resampleTo16k(f32,inRate){
+  if(inRate===16000) return floatToInt16(f32);
+  const ratio=inRate/16000, outLen=Math.floor(f32.length/ratio), out=new Int16Array(outLen);
+  for(let i=0;i<outLen;i++){ const idx=i*ratio, i0=Math.floor(idx), frac=idx-i0;
+    const s=(f32[i0]||0)*(1-frac)+(f32[i0+1]||0)*frac; let v=Math.max(-1,Math.min(1,s));
+    out[i]=v<0?v*0x8000:v*0x7FFF; }
+  return out;
+}
+async function startMic(){
+  if(micActive) return;
+  micCtx = new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000});
+  micStream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const src = micCtx.createMediaStreamSource(micStream);
+  const code = `class MicProc extends AudioWorkletProcessor{process(inputs){const ch=inputs[0][0];if(ch){this.port.postMessage(new Float32Array(ch));}return true;}}registerProcessor('mic-proc',MicProc);`;
+  await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"application/javascript"})));
+  micNode = new AudioWorkletNode(micCtx,"mic-proc");
+  const inRate = micCtx.sampleRate;
+  micNode.port.onmessage = (e)=>{
+    if(!(wsReady && micActive)) return;
+    const i16 = resampleTo16k(e.data, inRate);
+    micBuf.push(i16); micBufLen += i16.length;
+    if(micBufLen >= 1600){                         // ~100ms @16k
+      const merged = new Int16Array(micBufLen);
+      let off=0; for(const a of micBuf){ merged.set(a, off); off += a.length; }
+      micBuf=[]; micBufLen=0;
+      ws.send(merged.buffer);
+    }
+  };
+  const mute = micCtx.createGain(); mute.gain.value=0;
+  src.connect(micNode); micNode.connect(mute); mute.connect(micCtx.destination);
+  micActive=true; setMic(true);
+}
+function stopMic(){
+  micActive=false; setMic(false); micBuf=[]; micBufLen=0;
+  try{ if(micStream) micStream.getTracks().forEach(t=>t.stop()); }catch(e){}
+  try{ if(micCtx) micCtx.close(); }catch(e){}
+  micCtx=null; micNode=null; micStream=null;
+}
+
+// ---------------- 消息处理 ----------------
+let scriptLines=[], curIndex=-1, hostBubble=null;
+const $=(id)=>document.getElementById(id);
+
+function handle(m){
+  switch(m.type){
+    case "status": setBadge(m.state); break;
+    case "script": scriptLines=m.lines; curIndex=-1; renderScript(); clearLog(); break;
+    case "replanning": $("now").textContent="🔄 正在重新编排后续播客…"; addNote("🔄 "+(m.text||"正在根据你的问题重新编排后续播客…")); break;
+    case "replan": scriptLines=m.lines; renderScript(m.from_index); addNote("✅ 已按你的问题重排后续播客，继续播放"); break;
+    case "now_playing": curIndex=m.index; markCurrent(); $("now").textContent=`正在播报：${m.speaker==="A"?"主持人甲":"主持人乙"} · 第 ${m.index+1} 段`; break;
+    case "caption": $("cap").textContent="🎙️ "+m.text; break;
+    case "question": $("cap").textContent=""; addBubble("user",m.text,"你"); hostBubble=null; break;
+    case "answer_delta": appendHost(m.text); break;
+    case "answer_done": hostBubble=null; break;
+    case "flush": player.flush(); break;
+    case "note": addNote(m.text); break;
+    case "done": $("now").textContent="播完了"; setBadge("IDLE"); paused=false;
+      $("btnPause").textContent="⏸ 暂停"; $("btnPause").disabled=true;
+      $("btnStop").disabled=true; $("btnStart").disabled=false; break;
+    case "error": addBubble("host","⚠️ "+m.message,"系统"); break;
+  }
+}
+function renderScript(fromIdx){
+  const box=$("script");
+  if(!scriptLines.length){ box.innerHTML='<div class="empty">先在左侧生成播客</div>'; return; }
+  box.innerHTML="";
+  scriptLines.forEach((l,i)=>{
+    const d=document.createElement("div");
+    d.className="line "+l.speaker+(i===curIndex?" cur":"")+(i<curIndex?" done":"")+((fromIdx!=null&&i>=fromIdx)?" new":"");
+    const tag=(fromIdx!=null&&i>=fromIdx)?'<span class="replan-tag">重规划</span>':'';
+    d.innerHTML=`<div class="who">${l.speaker==="A"?"主持人甲":"主持人乙"}${tag}</div>${l.text}`;
+    d.id="line-"+i; box.appendChild(d);
+  });
+}
+function markCurrent(){
+  document.querySelectorAll(".line").forEach((el,i)=>{
+    el.classList.toggle("cur",i===curIndex);
+    el.classList.toggle("done",i<curIndex);
+  });
+  const cur=$("line-"+curIndex); if(cur) cur.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+function clearLog(){ $("log").innerHTML='<div class="empty">开始播放后，开口说话或在下方打字即可打断提问</div>'; }
+function addNote(text){
+  const log=$("log"); if(log.querySelector(".empty")) log.innerHTML="";
+  const n=document.createElement("div"); n.className="sysnote"; n.textContent=text;
+  log.appendChild(n); log.scrollTop=log.scrollHeight;
+}
+function addBubble(kind,text,tag){
+  const log=$("log"); if(log.querySelector(".empty")) log.innerHTML="";
+  const b=document.createElement("div"); b.className="bub "+kind;
+  const t=document.createElement("div"); t.className="tag"; t.textContent=tag;
+  const c=document.createElement("div"); c.textContent=text;
+  b.appendChild(t); b.appendChild(c);
+  log.appendChild(b); log.scrollTop=log.scrollHeight; return b;
+}
+function appendHost(delta){
+  const log=$("log"); if(log.querySelector(".empty")) log.innerHTML="";
+  if(!hostBubble){ hostBubble=document.createElement("div"); hostBubble.className="bub host";
+    hostBubble.innerHTML='<div class="tag">主持人</div><span class="txt"></span>'; log.appendChild(hostBubble); }
+  hostBubble.querySelector(".txt").textContent += delta;
+  log.scrollTop=log.scrollHeight;
+}
+
+// ---------------- UI 状态 ----------------
+function setConn(on){ $("connDot").className="dot "+(on?"on":"off"); $("connTxt").textContent=on?"已连接":"未连接"; }
+function setMic(on){ $("micDot").className="dot "+(on?"on":"off"); $("micTxt").textContent=on?"麦克风开启":"麦克风关闭"; }
+function setBadge(s){ const b=$("badge"); b.className="badge "+s; b.textContent=s; }
+
+// ---------------- 按钮 ----------------
+// ---- 工作空间（拖拽上传 + 文件勾选）----
+const drop=$("drop"), fileInput=$("file"), filesBox=$("files");
+const KIND_ICON={image:"🖼️",audio:"🎵",video:"🎬",pdf:"📄",text:"📃"};
+function resetDrop(){ drop.innerHTML='⬆️ 拖拽文件到此或点击上传<br><span class="ds">图片→OCR · 音视频→转写 · PDF（可多选）</span>'; }
+function fmtSize(n){ return n>=1048576?(n/1048576).toFixed(1)+"MB":Math.max(1,Math.round(n/1024))+"KB"; }
+drop.onclick=()=>fileInput.click();
+fileInput.onchange=()=>{ if(fileInput.files.length) uploadFiles([...fileInput.files]); fileInput.value=""; };
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","dragend"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");
+  if(e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files]);});
+
+async function uploadFiles(list){
+  for(const file of list){
+    drop.innerHTML='⏳ 上传中…<br><span class="ds">'+file.name+'</span>';
+    try{
+      const fd=new FormData(); fd.append("file",file);
+      const r=await fetch("/upload",{method:"POST",body:fd});
+      const j=await r.json(); if(!j||!j.ok) throw 0;
+    }catch(e){ alert("上传失败："+file.name); }
+  }
+  resetDrop(); refreshFiles();
+}
+async function refreshFiles(){
+  try{ const r=await fetch("/files"); const j=await r.json(); renderFiles(j.files||[]); }catch(e){}
+}
+function renderFiles(files){
+  if(!files.length){ filesBox.innerHTML='<div class="none">还没有文件，拖拽上传 ↑</div>'; return; }
+  filesBox.innerHTML="";
+  files.forEach(f=>{
+    const row=document.createElement("div"); row.className="frow";
+    const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=true; cb.dataset.name=f.name;
+    const ic=document.createElement("span"); ic.className="ic"; ic.textContent=KIND_ICON[f.kind]||"📎";
+    const nm=document.createElement("span"); nm.className="nm"; nm.textContent=f.name; nm.title=f.name;
+    const sz=document.createElement("span"); sz.className="sz"; sz.textContent=fmtSize(f.size);
+    const x=document.createElement("span"); x.className="x"; x.textContent="✕"; x.title="删除";
+    x.onclick=async()=>{ await fetch("/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:f.name})}); refreshFiles(); };
+    row.append(cb,ic,nm,sz,x); filesBox.appendChild(row);
+  });
+}
+function checkedFiles(){ return [...filesBox.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.dataset.name); }
+
+// 链接 → 抓取/转写后存入工作区
+$("addLink").onclick=async ()=>{
+  const url=$("linkInput").value.trim();
+  if(!url) return;
+  const btn=$("addLink"), old=btn.textContent; btn.disabled=true; btn.textContent="添加中…";
+  try{
+    const r=await fetch("/add_link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||"添加失败");
+    $("linkInput").value=""; refreshFiles();
+  }catch(e){ alert("添加链接失败："+e.message); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+};
+$("linkInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("addLink").click(); }});
+
+// 粘贴文本 → 存入工作区
+$("addText").onclick=async ()=>{
+  const text=$("source").value.trim();
+  if(!text) return;
+  try{
+    const r=await fetch("/add_text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||"失败");
+    $("source").value=""; refreshFiles();
+  }catch(e){ alert("添加文本失败："+e.message); }
+};
+
+// 生成：用工作区里勾选的条目（链接/文件/文本皆可混选）
+$("btnGen").onclick=()=>{
+  const files=checkedFiles();
+  if(!files.length){ alert("请在工作区勾选至少一个条目（链接或文件）"); return; }
+  sendJSON({type:"generate", files, minutes:parseInt($("minutes").value,10)});
+  $("btnStart").disabled=false;
+};
+refreshFiles();
+let paused=false;
+$("btnStart").onclick=async ()=>{
+  player.resume();                 // 用户手势：解锁音频
+  try{ await startMic(); }catch(e){ alert("麦克风开启失败："+e.message); return; }
+  sendJSON({type:"start"});
+  paused=false; $("btnPause").textContent="⏸ 暂停"; $("btnPause").disabled=false;
+  $("btnStop").disabled=false; $("btnStart").disabled=true;
+};
+$("btnPause").onclick=()=>{
+  if(!paused){
+    sendJSON({type:"pause"}); player.flush();   // 暂停：停声、保留进度
+    paused=true; $("btnPause").textContent="▶️ 继续";
+  }else{
+    player.resume(); sendJSON({type:"resume"});  // 继续：从暂停处接着播
+    paused=false; $("btnPause").textContent="⏸ 暂停";
+  }
+};
+$("btnStop").onclick=()=>{
+  sendJSON({type:"stop"}); stopMic(); player.flush();
+  paused=false; $("btnPause").textContent="⏸ 暂停"; $("btnPause").disabled=true;
+  $("btnStop").disabled=true; $("btnStart").disabled=false; setBadge("IDLE"); $("now").textContent="已停止";
+};
+
+// 文字打断（无麦兜底）：随时可用，回车或点发送
+function sendText(){
+  const t=$("qbox").value.trim();
+  if(!t) return;
+  player.resume();                       // 用户手势：解锁音频，便于听到回答
+  sendJSON({type:"text_question",text:t});
+  $("qbox").value="";
+}
+$("qsend").onclick=sendText;
+$("qbox").addEventListener("keydown",(e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendText(); } });
+
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# 互动播客 MVP 依赖
+# Python 3.9+
+
+openai>=1.30.0            # DeepSeek（OpenAI 兼容协议）
+dashscope>=1.25.6         # 阿里云百炼：CosyVoice TTS + Qwen-ASR-Realtime（必须 >=1.25.6）
+sounddevice>=0.4.6        # 实时麦克风采集 / 扬声器播放（依赖系统 PortAudio）
+numpy>=1.24
+python-dotenv>=1.0.0      # 读取 .env 中的密钥
+requests>=2.31            # 抓取网页链接
+beautifulsoup4>=4.12      # 网页正文提取
+pypdf>=4.0               # 文本型 PDF 抽取
+pymupdf>=1.24            # 扫描/图片型 PDF 渲染为图片做 OCR
+
+# Web 前端后端（浏览器体验台）
+fastapi>=0.110
+uvicorn[standard]>=0.29
+websockets>=12.0
+python-multipart>=0.0.9   # 文件拖拽上传（FastAPI UploadFile 需要）
+
+# 多模态摄取（图片 OCR 走 dashscope Qwen-VL，无需额外包）：
+# - 音视频转写需要系统 ffmpeg：mac `brew install ffmpeg`；ubuntu `sudo apt install ffmpeg`
+# - 视频平台链接（YouTube/B站/抖音…）需 yt-dlp（可选）：取消下一行注释安装
+# yt-dlp>=2024.0

@@ -1,0 +1,18 @@
+# 绝不提交密钥
+.env
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 用户工作空间（上传的文件）
+workspace/
+
+# 运行产物
+out/
+*.wav
+*.pcm
+*.mp3
