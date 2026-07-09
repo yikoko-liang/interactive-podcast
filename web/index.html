@@ -6,42 +6,60 @@
 <title>互动播客 · 体验台</title>
 <style>
   :root{
-    --bg:#0f1729; --panel:#16203a; --panel2:#1d2b4a; --line:#2a3a5e;
-    --text:#e6edf7; --muted:#9fb0cc; --accent:#4f8cff; --accent2:#22c55e;
-    --warn:#f59e0b; --danger:#ef4444; --purple:#a78bfa;
+    --bg1:#0a0f1e; --bg2:#0d1425;
+    --panel:#111a30; --panel2:#18233d; --panel3:#1f2c4c;
+    --line:#293654; --line2:#3b4b72;
+    --text:#e9eefb; --muted:#8b9bbd;
+    --accent:#5b8cff; --accent2:#2fbf6b;
+    --warn:#f0a020; --danger:#ef4655; --purple:#a78bfa;
+    --shadow:0 6px 20px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--line2)}
   body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif;
-       background:linear-gradient(160deg,#0c1322,#101b34);color:var(--text);height:100vh;overflow:hidden}
+       background:radial-gradient(1100px 620px at 10% -10%, #18294a 0%, transparent 62%),
+                  linear-gradient(165deg,var(--bg1),var(--bg2));
+       color:var(--text);height:100vh;overflow:hidden;-webkit-font-smoothing:antialiased}
   .wrap{display:grid;grid-template-columns:340px 1fr;height:100vh}
   /* 左栏 */
-  .side{background:var(--panel);border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}
-  h1{font-size:18px;margin:0 0 2px}
+  .side{background:linear-gradient(180deg,#121b33,#0f1729);border-right:1px solid var(--line);
+        padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+  h1{font-size:18px;margin:0 0 2px;letter-spacing:.2px;
+     background:linear-gradient(90deg,#9fc0ff,#e9eefb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
   .sub{color:var(--muted);font-size:12px;margin-bottom:6px}
-  label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+  label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px;letter-spacing:.2px}
   textarea,input,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
-       border-radius:10px;padding:10px;font-size:13px;outline:none}
-  textarea{height:150px;resize:vertical;line-height:1.5}
+       border-radius:10px;padding:10px;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+  textarea:focus,input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,140,255,.16)}
+  textarea{height:150px;resize:vertical;line-height:1.55}
   .row{display:flex;gap:8px}
   .row>*{flex:1}
-  button{cursor:pointer;border:none;border-radius:10px;padding:11px 12px;font-size:14px;font-weight:600;color:#fff;transition:.15s;opacity:1}
-  button:disabled{opacity:.4;cursor:not-allowed}
-  .btn-gen{background:var(--accent)} .btn-gen:hover{filter:brightness(1.1)}
-  .btn-start{background:var(--accent2)} .btn-stop{background:var(--danger)} .btn-pause{background:#d97706}
+  button{cursor:pointer;border:none;border-radius:10px;padding:11px 12px;font-size:14px;font-weight:600;color:#fff;
+         transition:transform .12s,filter .15s,opacity .15s;box-shadow:0 2px 10px rgba(0,0,0,.28)}
+  button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.07)}
+  button:active:not(:disabled){transform:translateY(0)}
+  button:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+  .btn-gen{background:linear-gradient(180deg,#5b8cff,#3f6fe0)}
+  .btn-start{background:linear-gradient(180deg,#2fbf6b,#22a35a)}
+  .btn-stop{background:linear-gradient(180deg,#ef4655,#cf2f3e)}
+  .btn-pause{background:linear-gradient(180deg,#f0a020,#cf861a)}
   .addrow{display:flex;gap:8px;margin-top:4px}
   .addrow input{flex:1}
-  .btn-add{flex:0 0 auto;background:var(--accent);padding:10px 14px;font-size:13px}
-  .btn-add:hover{filter:brightness(1.1)}
+  .btn-add{flex:0 0 auto;background:linear-gradient(180deg,#5b8cff,#3f6fe0);padding:10px 14px;font-size:13px}
   .paste{margin-top:8px}
   .paste summary{cursor:pointer;color:var(--muted);font-size:12px;padding:4px 0;outline:none}
   .paste textarea{height:90px;margin-top:6px}
   .paste .btn-add{margin-top:6px;width:100%}
-  .drop{margin-top:8px;border:1.5px dashed var(--line);border-radius:10px;padding:14px 10px;text-align:center;color:var(--muted);font-size:12.5px;cursor:pointer;transition:.15s;background:var(--panel2);line-height:1.7}
-  .drop:hover,.drop.over{border-color:var(--accent);color:var(--text);background:#1b2a47}
+  .drop{margin-top:8px;border:1.5px dashed var(--line2);border-radius:10px;padding:14px 10px;text-align:center;color:var(--muted);font-size:12.5px;cursor:pointer;transition:.15s;background:var(--panel2);line-height:1.7}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--text);background:#1b2a47;box-shadow:0 0 0 3px rgba(91,140,255,.12)}
   .drop .ds{font-size:11px;color:var(--muted)}
   .files{margin-top:8px;display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto}
   .files .none{color:var(--muted);font-size:12px;text-align:center;padding:10px}
-  .frow{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .frow{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;transition:.15s}
+  .frow:hover{border-color:var(--line2);background:var(--panel3)}
   .frow input[type=checkbox]{width:auto;cursor:pointer}
   .frow .ic{width:18px;text-align:center}
   .frow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -52,38 +70,56 @@
   .dot.on{background:var(--accent2)} .dot.off{background:#64748b}
   /* 右栏 */
   .main{display:flex;flex-direction:column;height:100vh;overflow:hidden}
-  .topbar{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
-  .badge{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.4px;background:#334155}
-  .badge.PLAYING{background:#15803d}.badge.LISTENING{background:#b45309}.badge.THINKING,.badge.GENERATING{background:#1d4ed8}
-  .badge.ANSWERING{background:#9333ea}.badge.REPLAN{background:#7c3aed}.badge.READY{background:#0e7490}.badge.IDLE{background:#475569}.badge.PAUSED{background:#6b7280}
+  .topbar{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);
+          background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012))}
+  .badge{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.5px;background:#3d4a63;
+         box-shadow:0 0 0 1px rgba(255,255,255,.07) inset}
+  .badge.PLAYING{background:linear-gradient(180deg,#28a35d,#1c8049)}
+  .badge.LISTENING{background:linear-gradient(180deg,#d08a1c,#a96c12)}
+  .badge.THINKING,.badge.GENERATING{background:linear-gradient(180deg,#3f6fe0,#2f57b8)}
+  .badge.ANSWERING{background:linear-gradient(180deg,#9a4ee0,#7c34c4)}
+  .badge.REPLAN{background:linear-gradient(180deg,#8b5cf6,#6d3fd6)}
+  .badge.READY{background:linear-gradient(180deg,#0e8ba3,#0a6e82)}
+  .badge.IDLE{background:#3d4a63}.badge.PAUSED{background:#5b6880}
   .now{color:var(--muted);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:0;overflow:hidden}
+  /* 可拖拽分栏 */
+  .panes{flex:1;display:grid;grid-template-columns:var(--leftw,1fr) 8px 1fr;overflow:hidden}
+  .splitter{position:relative;cursor:col-resize;background:var(--line);transition:background .15s}
+  .splitter::before{content:"";position:absolute;top:0;bottom:0;left:-5px;right:-5px}
+  .splitter::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+      width:2px;height:24px;border-radius:2px;background:var(--line2);
+      box-shadow:0 -9px 0 var(--line2),0 9px 0 var(--line2);transition:.15s}
+  .splitter:hover,.splitter.dragging{background:var(--accent)}
+  .splitter:hover::after,.splitter.dragging::after{background:#fff;box-shadow:0 -9px 0 #fff,0 9px 0 #fff}
   .pane{padding:16px 20px;overflow:auto}
-  .pane.left{border-right:1px solid var(--line)}
-  .pane h3{margin:0 0 12px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .pane h3{margin:0 0 12px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px}
   /* 脚本行 */
-  .line{padding:9px 12px;border-radius:10px;margin-bottom:7px;background:var(--panel);border:1px solid transparent;font-size:14px;line-height:1.6}
-  .line .who{font-size:11px;color:var(--muted);margin-bottom:2px}
-  .line.A .who{color:#60a5fa}.line.B .who{color:#34d399}
-  .line.cur{border-color:var(--accent);background:#13233f;box-shadow:0 0 0 1px var(--accent) inset}
-  .line.done{opacity:.5}
-  .line.new{border-color:var(--purple);background:#1e1b39}
-  .replan-tag{display:inline-block;font-size:10px;color:#c4b5fd;border:1px solid #5b21b6;border-radius:6px;padding:1px 6px;margin-left:8px}
+  .line{padding:10px 13px;border-radius:10px;margin-bottom:7px;background:var(--panel);
+        border:1px solid rgba(255,255,255,.045);border-left:3px solid transparent;font-size:14px;line-height:1.65;transition:.15s}
+  .line .who{font-size:11px;color:var(--muted);margin-bottom:3px;font-weight:600}
+  .line.A{border-left-color:rgba(91,140,255,.38)} .line.A .who{color:#7fa8ff}
+  .line.B{border-left-color:rgba(47,191,107,.38)} .line.B .who{color:#4fd18b}
+  .line.cur{background:#16233f;border-color:var(--accent);border-left-color:var(--accent);
+            box-shadow:0 0 0 1px rgba(91,140,255,.5) inset,0 6px 20px rgba(91,140,255,.14)}
+  .line.done{opacity:.42}
+  .line.new{border-color:var(--purple);border-left-color:var(--purple);background:#1d1a3a}
+  .replan-tag{display:inline-block;font-size:10px;color:#c9baff;border:1px solid #5b21b6;background:rgba(167,139,250,.12);border-radius:6px;padding:1px 6px;margin-left:8px}
   /* 对话气泡 */
-  .bub{max-width:90%;padding:10px 13px;border-radius:12px;margin-bottom:10px;font-size:14px;line-height:1.6;white-space:pre-wrap}
-  .bub.user{background:#1e3a5f;margin-left:auto;border-bottom-right-radius:3px}
-  .bub.host{background:#2a2150;border-bottom-left-radius:3px}
-  .bub .tag{font-size:11px;color:var(--muted);margin-bottom:3px}
+  .bub{max-width:90%;padding:11px 14px;border-radius:14px;margin-bottom:10px;font-size:14px;line-height:1.65;
+       white-space:pre-wrap;box-shadow:var(--shadow)}
+  .bub.user{background:linear-gradient(180deg,#23446e,#1c3557);margin-left:auto;border-bottom-right-radius:4px}
+  .bub.host{background:linear-gradient(180deg,#332a5e,#282048);border-bottom-left-radius:4px}
+  .bub .tag{font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600}
   .cap{color:var(--warn);font-size:13px;font-style:italic;min-height:18px}
   .empty{color:var(--muted);font-size:13px;text-align:center;margin-top:30px}
-  .sysnote{text-align:center;color:var(--purple);font-size:12px;margin:10px 0;padding:6px;background:rgba(167,139,250,.08);border-radius:8px}
+  .sysnote{text-align:center;color:#c9baff;font-size:12px;margin:10px 0;padding:7px;
+           background:rgba(167,139,250,.10);border:1px solid rgba(167,139,250,.18);border-radius:9px}
   /* 右栏可滚动 + 底部文字打断输入 */
   .pane.right2{display:flex;flex-direction:column;overflow:hidden}
   .pane.right2 .log{flex:1;overflow:auto;margin-bottom:10px}
   .composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
   .composer input{flex:1}
-  .btn-send{flex:0 0 auto;background:var(--accent);padding:11px 18px}
-  .btn-send:hover{filter:brightness(1.1)}
+  .btn-send{flex:0 0 auto;background:linear-gradient(180deg,#5b8cff,#3f6fe0);padding:11px 18px}
 </style>
 </head>
 <body>
@@ -147,11 +183,12 @@
       <span id="now" class="now">尚未开始</span>
       <span style="font-size:12px;color:var(--muted)"><span id="micDot" class="dot off"></span><span id="micTxt">麦克风关闭</span></span>
     </div>
-    <div class="panes">
+    <div class="panes" id="panes">
       <section class="pane left">
         <h3>播客脚本</h3>
         <div id="script"><div class="empty">先在左侧生成播客</div></div>
       </section>
+      <div id="splitter" class="splitter" title="拖动调整左右宽度（双击复位）"></div>
       <section class="pane right2">
         <h3>实时对话</h3>
         <div class="cap" id="cap"></div>
@@ -423,6 +460,33 @@ function sendText(){
 }
 $("qsend").onclick=sendText;
 $("qbox").addEventListener("keydown",(e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendText(); } });
+
+// ---- 左右分栏：拖拽调整宽度（双击复位，宽度记忆）----
+(function(){
+  const panes=$("panes"), sp=$("splitter"), KEY="ip_split_leftw";
+  const saved=localStorage.getItem(KEY);
+  if(saved) panes.style.setProperty("--leftw", saved);
+  let dragging=false;
+  sp.addEventListener("mousedown",e=>{
+    e.preventDefault(); dragging=true; sp.classList.add("dragging");
+    document.body.style.cursor="col-resize"; document.body.style.userSelect="none";
+  });
+  window.addEventListener("mousemove",e=>{
+    if(!dragging) return;
+    const r=panes.getBoundingClientRect();
+    const min=280, max=r.width-300;
+    const x=Math.max(min, Math.min(max, e.clientX-r.left));
+    panes.style.setProperty("--leftw", x+"px");
+  });
+  window.addEventListener("mouseup",()=>{
+    if(!dragging) return;
+    dragging=false; sp.classList.remove("dragging");
+    document.body.style.cursor=""; document.body.style.userSelect="";
+    const v=panes.style.getPropertyValue("--leftw");
+    if(v) localStorage.setItem(KEY, v);
+  });
+  sp.addEventListener("dblclick",()=>{ panes.style.removeProperty("--leftw"); localStorage.removeItem(KEY); });
+})();
 
 connect();
 </script>

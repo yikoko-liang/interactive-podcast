@@ -160,9 +160,11 @@ class InteractiveSession:
             return next_idx
         covered = "；".join(l["text"] for l in self.script[: next_idx][-6:])
         last_q = next((m["content"] for m in reversed(self.history) if m["role"] == "user"), "")
+        last_a = next((m["content"] for m in reversed(self.history) if m["role"] == "assistant"), "")
         print("[重规划] 正在根据你的提问调整后续内容…")
         new_remaining = podcast.replan_remaining(
-            self.source, covered, remaining, last_q, minutes=config.REPLAN_MINUTES
+            self.source, covered, remaining, last_q,
+            answer=last_a, minutes=config.REPLAN_MINUTES,
         )
         self.script = self.script[:next_idx] + new_remaining
         return next_idx

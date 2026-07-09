@@ -60,9 +60,10 @@ def _normalize_lines(script):
     return out
 
 
-def replan_remaining(source_text, covered_text, remaining, question, minutes=2):
-    """根据听众的提问重写“接下来还没播的脚本”。
+def replan_remaining(source_text, covered_text, remaining, question, answer="", minutes=2):
+    """根据听众的提问 + 主持人刚才的回答，重写“接下来还没播的脚本”。
 
+    传入 answer 是关键：否则模型不知道已经答过什么，会把回答又复述一遍。
     解析失败时回退为原 remaining，保证流程不中断。
     """
     if not remaining:
@@ -75,6 +76,7 @@ def replan_remaining(source_text, covered_text, remaining, question, minutes=2):
                 f"【资料】\n{source_text}\n\n"
                 f"【已播内容摘要】\n{covered_text}\n\n"
                 f"【听众的问题】\n{question}\n\n"
+                f"【主持人刚才已经说完的回答（不要重复这些内容）】\n{answer or '（无）'}\n\n"
                 f"【原剩余脚本】\n{json.dumps(remaining, ensure_ascii=False)}"
             ),
         },

@@ -281,7 +281,7 @@ class WebSession:
         self._interruptible_sleep(max(0.0, dur - (time.time() - start_t)))
         return not (self.interrupt.is_set() or self._stop.is_set())
 
-    def _answer(self, question: str):
+    def _answer(self, question: str, on_text_done=None):
         gen = self._bump_gen()
         self.set_state("ANSWERING")
         self.interrupt.clear()
@@ -302,17 +302,24 @@ class WebSession:
                 tts.feed(delta)
         finally:
             tts.finish()
+
+        answer = "".join(chunks)
+        # 回答文本已生成完（音频还在播）→ 此刻带着“问题+回答”去后台重排，
+        # 既保持与播放并行，又能让编剧知道哪些内容已经答过、不要复述。
+        if on_text_done and answer:
+            on_text_done(answer)
+
         dur = self._bytes_this_seg / (config.SPK_SAMPLE_RATE * 2)
         self._interruptible_sleep(max(0.0, dur - (time.time() - start_t)))
-        answer = "".join(chunks)
         if answer:
             self.history.append({"role": "user", "content": question})
             self.history.append({"role": "assistant", "content": answer})
             self._recent.append(answer)   # 回答也纳入回声过滤
         self.emit_json({"type": "answer_done"})
+        return answer
 
-    def _bg_replan(self, question, idx, holder):
-        """后台：根据提问重排“后续还没播的脚本”。与口头回答并行进行。"""
+    def _bg_replan(self, question, answer, idx, holder):
+        """后台：据“提问 + 刚说完的回答”重排后续脚本；与回答音频播放并行。"""
         next_idx = idx + 1
         remaining = self.script[next_idx:]
         if not remaining:
@@ -321,7 +328,8 @@ class WebSession:
                         "text": "正在根据你的问题重新编排后续播客…"})
         covered = "；".join(l["text"] for l in self.script[:next_idx][-6:])
         new_remaining = podcast.replan_remaining(
-            self.source, covered, remaining, question, minutes=config.REPLAN_MINUTES
+            self.source, covered, remaining, question,
+            answer=answer, minutes=config.REPLAN_MINUTES,
         )
         holder["script"] = self.script[:next_idx] + new_remaining
 
@@ -335,18 +343,26 @@ class WebSession:
             if not question:
                 break
 
-            # 并行：① 后台据问题重排后续播客（前端显示“生成中”）；② 同时口头简短回答
+            # 口头回答；回答文本一生成完就立刻起后台重排（此时音频还在播 → 仍然并行）
             holder = {}
-            rp = None
-            if config.ENABLE_REPLAN:
-                rp = threading.Thread(
-                    target=self._bg_replan, args=(question, self._cur_idx, holder), daemon=True
+            box = {"rp": None}
+            idx_at_ask = self._cur_idx
+
+            def _kick_replan(answer_text):
+                if not config.ENABLE_REPLAN:
+                    return
+                t = threading.Thread(
+                    target=self._bg_replan,
+                    args=(question, answer_text, idx_at_ask, holder),
+                    daemon=True,
                 )
-                rp.start()
+                t.start()
+                box["rp"] = t
 
-            self._answer(question)
+            self._answer(question, on_text_done=_kick_replan)
 
-            # 回答说完，若新脚本还没生成完，显示 REPLAN 状态并等它完成，再切换播放
+            # 回答播完，若新脚本还没生成完，显示 REPLAN 状态并等它完成，再切换播放
+            rp = box["rp"]
             if rp is not None:
                 if rp.is_alive():
                     self.set_state("REPLAN")
@@ -356,7 +372,7 @@ class WebSession:
                     self.script = new_script
                     self.emit_json({
                         "type": "replan",
-                        "from_index": self._cur_idx + 1,
+                        "from_index": idx_at_ask + 1,
                         "lines": self.script,
                     })
 
