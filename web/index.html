@@ -114,12 +114,34 @@
   .empty{color:var(--muted);font-size:13px;text-align:center;margin-top:30px}
   .sysnote{text-align:center;color:#c9baff;font-size:12px;margin:10px 0;padding:7px;
            background:rgba(167,139,250,.10);border:1px solid rgba(167,139,250,.18);border-radius:9px}
-  /* 右栏可滚动 + 底部文字打断输入 */
+  /* 右栏可滚动 + 底部输入条（文本 / 按住说话） */
   .pane.right2{display:flex;flex-direction:column;overflow:hidden}
   .pane.right2 .log{flex:1;overflow:auto;margin-bottom:10px}
-  .composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+  .composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line);align-items:stretch}
   .composer input{flex:1}
   .btn-send{flex:0 0 auto;background:linear-gradient(180deg,#5b8cff,#3f6fe0);padding:11px 18px}
+  .btn-mode{flex:0 0 auto;width:44px;padding:0;font-size:18px;background:var(--panel3);
+            border:1px solid var(--line);box-shadow:none}
+  .btn-mode:hover:not(:disabled){border-color:var(--accent)}
+  .btn-mode.rec{background:linear-gradient(180deg,#ef4655,#cf2f3e);border-color:transparent;
+                animation:pttpulse 1.2s ease-out infinite}
+  @keyframes pttpulse{0%{box-shadow:0 0 0 0 rgba(239,70,85,.45)}100%{box-shadow:0 0 0 12px rgba(239,70,85,0)}}
+  /* 顶栏通话入口 */
+  .btn-call{flex:0 0 auto;width:38px;height:38px;border-radius:50%;padding:0;font-size:16px;
+            background:linear-gradient(180deg,#2fbf6b,#22a35a)}
+  .btn-call.incall{background:linear-gradient(180deg,#ef4655,#cf2f3e);animation:pttpulse 1.4s ease-out infinite}
+  /* 通话条：通话时只切换右侧对话区顶部 */
+  .callbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:10px 14px;border-radius:12px;
+           background:linear-gradient(180deg,rgba(47,191,107,.16),rgba(47,191,107,.05));
+           border:1px solid rgba(47,191,107,.35)}
+  .callbar .cb-t{font-size:13.5px;font-weight:700}
+  .callbar .cb-s{font-size:12px;color:#8fd9ae;margin-top:3px}
+  .callbar .cb-s::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
+        background:var(--accent2);margin-right:6px;vertical-align:middle;animation:pttpulse 1.6s ease-out infinite}
+  .callbar .cb-l{flex:1;min-width:0}
+  .btn-hang{flex:0 0 auto;width:40px;height:40px;border-radius:50%;font-size:17px;padding:0;
+            background:linear-gradient(180deg,#ef4655,#cf2f3e);box-shadow:0 6px 20px rgba(239,70,85,.35)}
+  .btn-hang span{display:inline-block;transform:rotate(135deg)}
 </style>
 </head>
 <body>
@@ -165,14 +187,14 @@
     </div>
 
     <button id="btnGen" class="btn-gen">① 生成播客</button>
-    <button id="btnStart" class="btn-start" disabled>② 开始播放 · 进入实时</button>
+    <button id="btnStart" class="btn-start" disabled>② 开始播放</button>
     <button id="btnPause" class="btn-pause" disabled>⏸ 暂停</button>
     <button id="btnStop" class="btn-stop" disabled>停止（从头）</button>
 
     <div class="hint">
-      <p><b>怎么玩：</b>① 填资料→生成脚本；② 点“开始播放”，开始念播客；念的过程中<b>直接开口说话即可打断</b>，主持人会停下、基于资料即时回答，并据此<b>动态调整后续内容</b>。</p>
-      <p>🎧 <b>请戴耳机</b>：未戴耳机时扬声器声音会被麦克风拾取，造成误打断。</p>
-      <p>🎙️ 需授权麦克风权限；推荐 Chrome / Edge。</p>
+      <p><b>怎么玩：</b>① 填资料→生成脚本；② 开始播放（默认不开麦）。提问有三种方式：<b>打字发送</b>；<b>🎙️ 单轮语音</b>——点击开始收音、再点停止，整段转录后作答；右上角 <b>📞 实时通话</b>——持续收音，VAD 自动断句，开口即打断，挂断才结束。</p>
+      <p>提问后主持人会停下、基于资料即时回答；回答只是插曲，随后会<b>绕回既定主线</b>继续，并按你的兴趣微调后续内容。</p>
+      <p>🎧 通话模式请戴耳机，避免外放被误识别；语音功能需授权麦克风，推荐 Chrome / Edge。</p>
     </div>
   </aside>
 
@@ -182,6 +204,7 @@
       <span id="badge" class="badge IDLE">IDLE</span>
       <span id="now" class="now">尚未开始</span>
       <span style="font-size:12px;color:var(--muted)"><span id="micDot" class="dot off"></span><span id="micTxt">麦克风关闭</span></span>
+      <button id="btnCall" class="btn-call" title="实时语音通话">📞</button>
     </div>
     <div class="panes" id="panes">
       <section class="pane left">
@@ -191,10 +214,18 @@
       <div id="splitter" class="splitter" title="拖动调整左右宽度（双击复位）"></div>
       <section class="pane right2">
         <h3>实时对话</h3>
+        <div id="callbar" class="callbar" style="display:none">
+          <div class="cb-l">
+            <div class="cb-t">🎧 实时语音通话</div>
+            <div id="callState" class="cb-s">已接通 · 直接开口说话</div>
+          </div>
+          <button id="btnHang" class="btn-hang" title="挂断，播放继续"><span>📞</span></button>
+        </div>
         <div class="cap" id="cap"></div>
-        <div id="log" class="log"><div class="empty">开始播放后，开口说话或在下方打字即可打断提问</div></div>
+        <div id="log" class="log"><div class="empty">打字、🎙️ 单轮语音（点击开始/停止）或 📞 实时通话提问；播放中会先打断再回答</div></div>
         <div class="composer">
-          <input id="qbox" type="text" autocomplete="off" placeholder="不开麦？打字也能打断提问，回车发送…" />
+          <input id="qbox" type="text" autocomplete="off" placeholder="发消息，回车发送…" />
+          <button id="micBtn" class="btn-mode" title="开始语音对话（持续收音，再点结束）">🎙️</button>
           <button id="qsend" class="btn-send">发送</button>
         </div>
       </section>
@@ -210,7 +241,9 @@ function connect(){
   ws = new WebSocket(`ws://${location.host}/ws`);
   ws.binaryType = "arraybuffer";
   ws.onopen = ()=>{ wsReady=true; setConn(true); };
-  ws.onclose = ()=>{ wsReady=false; setConn(false); setTimeout(connect,1500); };
+  ws.onclose = ()=>{ wsReady=false; setConn(false);
+    try{ pttReset(); callUI(false); micSink=null; updateMicUI(); }catch(e){}   // 断线：服务端会话已失效，复位语音状态
+    setTimeout(connect,1500); };
   ws.onerror = ()=>{ setConn(false); };
   ws.onmessage = (ev)=>{
     if (ev.data instanceof ArrayBuffer){ player.enqueue(ev.data); }
@@ -240,7 +273,11 @@ class PCMPlayer{
 const player = new PCMPlayer(24000);
 
 // ---------------- 麦克风采集（重采样到 16k）----------------
+// 上行经 micSink 门控：null=不上行（默认）；wsSink=直发后端；pttBufSink=PTT 建连期暂存
 let micCtx=null, micNode=null, micStream=null, micActive=false;
+let micSink=null;
+const wsSink=(i16)=>{ if(wsReady) ws.send(i16.buffer); };
+async function ensureMic(){ if(!micActive) await startMic(); }
 let micBuf=[], micBufLen=0;   // 累积到 ~100ms 再发，降低发包频率
 function floatToInt16(f32){ const o=new Int16Array(f32.length); for(let i=0;i<f32.length;i++){ let s=Math.max(-1,Math.min(1,f32[i])); o[i]=s<0?s*0x8000:s*0x7FFF; } return o; }
 function resampleTo16k(f32,inRate){
@@ -261,22 +298,22 @@ async function startMic(){
   micNode = new AudioWorkletNode(micCtx,"mic-proc");
   const inRate = micCtx.sampleRate;
   micNode.port.onmessage = (e)=>{
-    if(!(wsReady && micActive)) return;
+    if(!(micActive && micSink)) return;
     const i16 = resampleTo16k(e.data, inRate);
     micBuf.push(i16); micBufLen += i16.length;
     if(micBufLen >= 1600){                         // ~100ms @16k
       const merged = new Int16Array(micBufLen);
       let off=0; for(const a of micBuf){ merged.set(a, off); off += a.length; }
       micBuf=[]; micBufLen=0;
-      ws.send(merged.buffer);
+      try{ micSink(merged); }catch(err){}
     }
   };
   const mute = micCtx.createGain(); mute.gain.value=0;
   src.connect(micNode); micNode.connect(mute); mute.connect(micCtx.destination);
-  micActive=true; setMic(true);
+  micActive=true; updateMicUI();
 }
 function stopMic(){
-  micActive=false; setMic(false); micBuf=[]; micBufLen=0;
+  micActive=false; micSink=null; updateMicUI(); micBuf=[]; micBufLen=0;
   try{ if(micStream) micStream.getTracks().forEach(t=>t.stop()); }catch(e){}
   try{ if(micCtx) micCtx.close(); }catch(e){}
   micCtx=null; micNode=null; micStream=null;
@@ -288,7 +325,17 @@ const $=(id)=>document.getElementById(id);
 
 function handle(m){
   switch(m.type){
-    case "status": setBadge(m.state); break;
+    case "mic_mode":                    // 服务端确认通话开/关（含 stop 时强制关闭）
+      if(m.mode==="call"){ callUI(true); }
+      else if(inCall){ callUI(false); micSink=null; updateMicUI(); }
+      break;
+    case "ptt_ready": pttReady(); break;
+    case "status": setBadge(m.state);
+      if(inCall) $("callState").textContent=CALL_STATE_TXT[m.state]||m.state;
+      // 后端会因语音输入自动暂停/恢复：同步暂停按钮状态
+      if(m.state==="PAUSED"){ paused=true; $("btnPause").textContent="▶️ 继续"; }
+      else if(m.state==="PLAYING"){ paused=false; $("btnPause").textContent="⏸ 暂停"; }
+      break;
     case "script": scriptLines=m.lines; curIndex=-1; renderScript(); clearLog(); break;
     case "replanning": $("now").textContent="🔄 正在重新编排后续播客…"; addNote("🔄 "+(m.text||"正在根据你的问题重新编排后续播客…")); break;
     case "replan": scriptLines=m.lines; renderScript(m.from_index); addNote("✅ 已按你的问题重排后续播客，继续播放"); break;
@@ -324,7 +371,7 @@ function markCurrent(){
   });
   const cur=$("line-"+curIndex); if(cur) cur.scrollIntoView({block:"nearest",behavior:"smooth"});
 }
-function clearLog(){ $("log").innerHTML='<div class="empty">开始播放后，开口说话或在下方打字即可打断提问</div>'; }
+function clearLog(){ $("log").innerHTML='<div class="empty">打字、🎙️ 单轮语音（点击开始/停止）或 📞 实时通话提问；播放中会先打断再回答</div>'; }
 function addNote(text){
   const log=$("log"); if(log.querySelector(".empty")) log.innerHTML="";
   const n=document.createElement("div"); n.className="sysnote"; n.textContent=text;
@@ -348,7 +395,11 @@ function appendHost(delta){
 
 // ---------------- UI 状态 ----------------
 function setConn(on){ $("connDot").className="dot "+(on?"on":"off"); $("connTxt").textContent=on?"已连接":"未连接"; }
-function setMic(on){ $("micDot").className="dot "+(on?"on":"off"); $("micTxt").textContent=on?"麦克风开启":"麦克风关闭"; }
+function updateMicUI(){
+  const live = micActive && !!micSink;
+  $("micDot").className="dot "+(live?"on":"off");
+  $("micTxt").textContent = live?"收音中":(micActive?"麦克风就绪":"麦克风关闭");
+}
 function setBadge(s){ const b=$("badge"); b.className="badge "+s; b.textContent=s; }
 
 // ---------------- 按钮 ----------------
@@ -428,9 +479,8 @@ $("btnGen").onclick=()=>{
 };
 refreshFiles();
 let paused=false;
-$("btnStart").onclick=async ()=>{
-  player.resume();                 // 用户手势：解锁音频
-  try{ await startMic(); }catch(e){ alert("麦克风开启失败："+e.message); return; }
+$("btnStart").onclick=()=>{
+  player.resume();                 // 用户手势：解锁音频（播放不开麦）
   sendJSON({type:"start"});
   paused=false; $("btnPause").textContent="⏸ 暂停"; $("btnPause").disabled=false;
   $("btnStop").disabled=false; $("btnStart").disabled=true;
@@ -445,7 +495,7 @@ $("btnPause").onclick=()=>{
   }
 };
 $("btnStop").onclick=()=>{
-  sendJSON({type:"stop"}); stopMic(); player.flush();
+  sendJSON({type:"stop"}); pttReset(); callUI(false); stopMic(); player.flush();
   paused=false; $("btnPause").textContent="⏸ 暂停"; $("btnPause").disabled=true;
   $("btnStop").disabled=true; $("btnStart").disabled=false; setBadge("IDLE"); $("now").textContent="已停止";
 };
@@ -460,6 +510,90 @@ function sendText(){
 }
 $("qsend").onclick=sendText;
 $("qbox").addEventListener("keydown",(e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendText(); } });
+
+// ---------------- 🎙️ 单轮语音提问：点击开始收音，再点击停止 → 整段转录送 LLM ----------------
+// 与 📞 通话互斥（音频通道唯一）；通话=持续收音+VAD 判停，🎙️=手动开止的一问一答
+let pttOn=false, pttStarting=false, pttStopPending=false, pttBuf=[];
+const pttBufSink=(i16)=>{ pttBuf.push(i16); if(pttBuf.length>150) pttBuf.shift(); }; // 建连期暂存 ≤15s
+function micUI(){
+  const rec=pttOn||pttStarting;
+  $("micBtn").classList.toggle("rec",rec);
+  $("micBtn").title=rec?"停止并发送":"单轮语音提问：点击开始，再点停止";
+  $("qbox").placeholder=rec?"正在听…再点 🎙️ 停止并发送":"发消息，回车发送…";
+}
+async function micStart(){
+  if(pttOn||pttStarting||inCall) return;
+  pttStarting=true; pttStopPending=false; pttBuf=[];
+  micUI(); player.resume();
+  try{ await ensureMic(); }catch(err){ pttStarting=false; micUI(); alert("麦克风开启失败："+err.message); return; }
+  if(!pttStarting) return;                       // 等待权限期间被复位
+  micSink=pttBufSink; updateMicUI();
+  sendJSON({type:"ptt_start"});
+}
+function micStop(){                              // 第二次点击：停止并发送
+  if(pttStarting){ pttStopPending=true; return; }   // ASR 建连中：就绪后自动收尾
+  if(!pttOn) return;
+  pttOn=false; micSink=null; updateMicUI(); pttBuf=[];
+  sendJSON({type:"ptt_stop"});
+  micUI();
+}
+function pttReady(){                             // 后端 ASR 就绪：补发建连期缓存的音频
+  if(!pttStarting){ sendJSON({type:"ptt_cancel"}); return; }   // 已被复位（如切去通话）
+  pttStarting=false; pttOn=true;
+  for(const b of pttBuf) wsSink(b);
+  pttBuf=[];
+  micSink=wsSink; updateMicUI(); micUI();
+  if(pttStopPending){ pttStopPending=false; setTimeout(()=>{ if(pttOn) micStop(); },350); }
+}
+function pttReset(){                             // 本地复位并通知后端取消（不提交）
+  const active=pttOn||pttStarting;
+  pttOn=false; pttStarting=false; pttStopPending=false; pttBuf=[];
+  if(micSink===pttBufSink) micSink=null;
+  if(active){ sendJSON({type:"ptt_cancel"}); micSink=null; updateMicUI(); }
+  micUI();
+}
+$("micBtn").onclick=()=>{ (pttOn||pttStarting)?micStop():micStart(); };
+
+// ---------------- 实时语音通话（独立入口：只切换右侧对话区顶部为通话态） ----------------
+let inCall=false;
+const CALL_STATE_TXT={
+  PLAYING:"播客播放中 · 开口即可打断",
+  LISTENING:"在听你说…",
+  ANSWERING:"主持人回答中…",
+  REPLAN:"正在按你的问题重排后续…",
+  GENERATING:"正在生成播客…",
+  READY:"已就绪 · 开口提问，或点「开始播放」",
+  PAUSED:"已暂停 · 可开口提问",
+  IDLE:"已接通 · 直接开口说话"
+};
+function callUI(on){
+  inCall=!!on;
+  $("callbar").style.display=inCall?"":"none";
+  $("btnCall").classList.toggle("incall",inCall);
+  $("btnCall").title=inCall?"挂断":"实时语音通话（持续收音，VAD 自动断句）";
+  $("micBtn").disabled=inCall;      // 通话中音频通道归通话，单轮语音不可用
+  if(inCall){                       // 进入时按当前状态同步文案
+    const st=$("badge").textContent;
+    $("callState").textContent=CALL_STATE_TXT[st]||CALL_STATE_TXT.IDLE;
+  }
+}
+async function enterCall(){
+  if(inCall) return;
+  player.resume();
+  try{ await ensureMic(); }catch(err){ alert("麦克风开启失败："+err.message); return; }
+  pttReset();                                      // 结束可能进行中的单轮语音（后端同步取消）
+  micSink=wsSink; updateMicUI();
+  sendJSON({type:"mic_mode",mode:"call"});         // 服务端确认后 callUI(true)
+  if(scriptLines.length && !$("btnStart").disabled) $("btnStart").click();   // 已生成未播 → 顺带开播
+}
+function exitCall(){
+  if(!inCall) return;
+  sendJSON({type:"mic_mode",mode:"off"});
+  micSink=null; updateMicUI();
+  callUI(false);                                    // 挂断后播放继续
+}
+$("btnCall").onclick=()=>{ inCall?exitCall():enterCall(); };
+$("btnHang").onclick=exitCall;
 
 // ---- 左右分栏：拖拽调整宽度（双击复位，宽度记忆）----
 (function(){

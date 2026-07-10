@@ -34,6 +34,7 @@ class QwenASR:
         self.on_final = on_final
         self.on_partial = on_partial
         self._conv = None
+        self.alive = False          # 连接存活标记：断开后由上层决定是否重连
         outer = self
 
         class _CB(OmniRealtimeCallback):
@@ -41,6 +42,7 @@ class QwenASR:
                 print("[ASR] connected")
 
             def on_close(self, close_status_code, close_msg):
+                outer.alive = False
                 print(f"[ASR] closed: {close_status_code} {close_msg}")
 
             def on_event(self, message: dict):
@@ -80,16 +82,18 @@ class QwenASR:
                 input_audio_format="pcm",
             ),
         )
+        self.alive = True
 
     def feed(self, pcm_bytes: bytes):
         """送入一段 16k 单声道 PCM（base64 编码后追加到云端缓冲）。"""
         if self._conv and pcm_bytes:
             try:
                 self._conv.append_audio(base64.b64encode(pcm_bytes).decode("ascii"))
-            except Exception:  # noqa: BLE001  连接已关闭/重连中时忽略，避免刷错误
-                pass
+            except Exception:  # noqa: BLE001  连接已断：标记失活，交由上层重连
+                self.alive = False
 
     def stop(self):
+        self.alive = False
         try:
             if self._conv:
                 self._conv.close()

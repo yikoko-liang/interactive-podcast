@@ -35,6 +35,31 @@ if [ -f .env ] && ! git check-ignore -q .env; then
 fi
 echo "   .env 安全（未跟踪且已忽略）✅"
 
+# ---------- 1.5 推送前自检：语法坏了就别推 ----------
+echo "==> 语法自检"
+PY=python3
+[ -x .venv/bin/python ] && PY=.venv/bin/python
+if ! "$PY" -m py_compile *.py; then
+  echo "❌ Python 语法错误，已中止推送"
+  exit 1
+fi
+echo "   Python ✅"
+if command -v node >/dev/null 2>&1 && [ -f web/index.html ]; then
+  "$PY" - <<'PYEOF'
+import re
+h = open("web/index.html", encoding="utf-8").read()
+m = re.search(r"<script>(.*)</script>", h, re.S)
+open("/tmp/_ip_app.js", "w", encoding="utf-8").write(m.group(1) if m else "")
+PYEOF
+  if ! node --check /tmp/_ip_app.js; then
+    echo "❌ 前端 JS 语法错误，已中止推送"
+    exit 1
+  fi
+  echo "   前端 JS ✅"
+else
+  echo "   （未安装 node，跳过 JS 检查）"
+fi
+
 # ---------- 2. 提交 ----------
 git add -A
 if git diff --cached --quiet; then

@@ -6,9 +6,15 @@
 然后浏览器打开 http://127.0.0.1:8000
 
 协议：
-  上行：二进制帧 = 麦克风 16k 单声道 PCM；文本帧 = JSON 控制（generate/start/stop）
+  上行：二进制帧 = 麦克风 16k 单声道 PCM；文本帧 = JSON 控制
+        （generate/start/pause/resume/stop/text_question/mic_mode/ptt_start/ptt_stop）
   下行：二进制帧 = TTS 24k 单声道 PCM；文本帧 = JSON 事件（status/script/now_playing/
-        caption/question/answer_delta/replan/flush/done/error）
+        caption/question/answer_delta/replan/flush/done/error/mic_mode/ptt_ready）
+
+交互入口（三种）：
+  ① 文本框输入 → text_question
+  ② 🎙️ 单轮语音 → ptt_start + 音频 → ptt_stop（点击开始/再点停止；整段转录送 LLM）；ptt_cancel=取消
+  ③ 📞 实时通话 → mic_mode=call（持续收音，VAD 判停自动打断，挂断 mic_mode=off 才停）
 """
 import asyncio
 import json
@@ -225,6 +231,19 @@ async def ws_endpoint(ws: WebSocket):
                         args=(payload.get("text", ""),),
                         daemon=True,
                     ).start()
+                elif typ == "mic_mode":
+                    # 通话模式开关（call=持续开麦实时打断 / off）
+                    threading.Thread(
+                        target=session.set_mic_mode,
+                        args=(payload.get("mode", "off"),),
+                        daemon=True,
+                    ).start()
+                elif typ == "ptt_start":
+                    threading.Thread(target=session.ptt_start, daemon=True).start()
+                elif typ == "ptt_stop":
+                    threading.Thread(target=session.ptt_stop, daemon=True).start()
+                elif typ == "ptt_cancel":
+                    threading.Thread(target=session.ptt_cancel, daemon=True).start()
     except WebSocketDisconnect:
         pass
     finally:

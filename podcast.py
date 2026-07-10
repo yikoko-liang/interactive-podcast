@@ -77,7 +77,8 @@ def replan_remaining(source_text, covered_text, remaining, question, answer="", 
                 f"【已播内容摘要】\n{covered_text}\n\n"
                 f"【听众的问题】\n{question}\n\n"
                 f"【主持人刚才已经说完的回答（不要重复这些内容）】\n{answer or '（无）'}\n\n"
-                f"【原剩余脚本】\n{json.dumps(remaining, ensure_ascii=False)}"
+                f"【原剩余脚本（这是既定主线：保留其核心要点与顺序，插曲后要绕回来讲完）】\n"
+                f"{json.dumps(remaining, ensure_ascii=False)}"
             ),
         },
     ]

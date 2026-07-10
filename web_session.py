@@ -23,6 +23,8 @@ from asr_qwen import QwenASR
 from tts_cosyvoice import speak, TtsStream
 from filters import is_meaningful, is_echo
 
+VOICE_HOLD_TIMEOUT = 8.0   # 通话中因语音输入暂停播放后，迟迟无识别结果时的自动恢复秒数
+
 
 class _EmitSink:
     """把 TTS 回调 PCM 发往浏览器；只转发“当前代(gen)”音频。
@@ -65,11 +67,28 @@ class WebSession:
         self._recent = deque(maxlen=5)     # 最近播过的台词/回答，用于回声过滤
 
         self.asr = None
+        self._asr_lock = threading.Lock()
+        self._asr_last_retry = 0.0         # ASR 断连重建的节流时间戳
         self._mic_q = queue.Queue(maxsize=200)
         self._stop = threading.Event()
         self._paused = threading.Event()   # 置位=暂停（保留进度/历史）
+        self._feed_stop = threading.Event()  # 停止喂音频线程
         self._feeder = None
         self._worker = None
+
+        # ---- 麦克风输入模式 ----
+        # "off"：不上行识别（默认，播放不开麦）；"call"：实时通话（持续收音，VAD 自动打断）
+        self.mic_mode = "off"
+        # 按住说话（PTT）：按下→收音，松开→拿最终转录当一条提问
+        self._ptt_active = False           # 正在收音（门控喂 ASR）
+        self._ptt_collecting = False       # 收集转录中（含松开后的收尾等待）
+        self._ptt_parts = []
+        self._ptt_final_evt = threading.Event()
+        self._ptt_seq = 0                  # 快速连按防串话：新一次按住使旧的收尾作废
+
+        # ---- 语音输入时暂停播客（🎙️ 收音期间 / 📞 用户说话期间），结束后恢复 ----
+        self._voice_paused = False         # 当前暂停是「语音输入」引起的（区别于手动暂停）
+        self._voice_seq = 0                # 看门狗令牌：新的 hold/release 使旧看门狗作废
 
     # ---------- 工具 ----------
     def set_state(self, s):
@@ -130,15 +149,21 @@ class WebSession:
             self.set_state("IDLE")
 
     # ---------- ASR / 麦克风 ----------
-    def _start_asr(self):
-        self.asr = QwenASR(
-            on_speech_start=self._on_barge_in,
-            on_final=self._on_final,
-            on_partial=self._on_partial,
-        )
-        self.asr.start()
-        self._feeder = threading.Thread(target=self._feed_loop, daemon=True)
-        self._feeder.start()
+    def _ensure_asr(self):
+        """懒建 ASR 连接与喂音频线程（PTT / 通话共用；连接保活降低下次延迟）。"""
+        with self._asr_lock:
+            if self.asr is None:
+                asr = QwenASR(
+                    on_speech_start=self._on_barge_in,
+                    on_final=self._on_final,
+                    on_partial=self._on_partial,
+                )
+                asr.start()
+                self.asr = asr
+            self._feed_stop.clear()
+            if not (self._feeder and self._feeder.is_alive()):
+                self._feeder = threading.Thread(target=self._feed_loop, daemon=True)
+                self._feeder.start()
 
     def feed_mic(self, pcm: bytes):
         try:
@@ -147,60 +172,125 @@ class WebSession:
             pass
 
     def _feed_loop(self):
-        while not self._stop.is_set():
+        while not self._feed_stop.is_set():
             try:
                 pcm = self._mic_q.get(timeout=0.1)
             except queue.Empty:
                 continue
-            if self.asr:
-                self.asr.feed(pcm)
+            # 门控：通话模式持续喂；🎙️ 单轮仅收音期间喂；其余丢弃（不识别、不打断）
+            if not (self.mic_mode == "call" or self._ptt_active):
+                continue
+            asr = self.asr
+            if asr is None or not getattr(asr, "alive", True):
+                self._reconnect_asr()          # 连接静默断开：自动重建，保证通话持续收音
+                asr = self.asr
+            if asr:
+                asr.feed(pcm)
+
+    def _reconnect_asr(self):
+        if time.time() - self._asr_last_retry < 3.0:
+            return
+        self._asr_last_retry = time.time()
+        old, self.asr = self.asr, None
+        try:
+            if old:
+                old.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._ensure_asr()
+            print("[ASR] 连接已重建")
+        except Exception as e:  # noqa: BLE001
+            print(f"[ASR] 重建失败：{e}")
 
     def _on_barge_in(self):
         # speech_started 只作“在听”提示，绝不打断播放——
         # 真正的打断改到“识别出有意义的问题”时（见 _on_final）。
         # 否则噪声/高灵敏 VAD 会不断让当前段音频失效，导致完全听不到声音。
-        if self.state == "PLAYING":
+        if self._ptt_active:
+            return   # PTT 有自己的按住提示
+        if self.mic_mode == "call" and self.state == "PLAYING":
             self.emit_json({"type": "caption", "text": "🎙️ 在听…"})
+
+    # ---------- 语音输入期间暂停播客，结束后恢复 ----------
+    def _voice_hold(self, watchdog=False):
+        """语音输入开始：正在播报则临时暂停（保留进度），状态显示「在听」。"""
+        if self._voice_paused or self._paused.is_set() or self.state != "PLAYING":
+            return
+        self._voice_paused = True
+        self._voice_seq += 1
+        self.pause()                       # flush + 保进度（会发 PAUSED 状态）
+        self.set_state("LISTENING")        # 对外显示「在听你说」
+        print("[voice] 语音输入：暂停播客")
+        if watchdog:                       # 📞 误触发保护：迟迟无识别结果就自动恢复
+            threading.Thread(target=self._voice_watchdog,
+                             args=(self._voice_seq,), daemon=True).start()
+
+    def _voice_release(self):
+        """语音输入结束但没形成有效提问：恢复播放。"""
+        if not self._voice_paused:
+            return
+        self._voice_paused = False
+        self._voice_seq += 1
+        if self._paused.is_set():
+            self.resume()
+            print("[voice] 语音输入结束：恢复播客")
+
+    def _voice_watchdog(self, seq):
+        time.sleep(VOICE_HOLD_TIMEOUT)
+        if self._voice_paused and self._voice_seq == seq:
+            print("[voice] 看门狗：语音输入超时，自动恢复播放")
+            self._voice_release()
 
     def _on_partial(self, text):
         if text:
             self.emit_json({"type": "caption", "text": text})
+            # 📞 通话中出现「非回声」的识别中间结果 → 用户真的在说话 → 暂停播客
+            if (self.mic_mode == "call" and self.state == "PLAYING"
+                    and not is_echo(text, list(self._recent))):
+                self._voice_hold(watchdog=True)
 
     def _on_final(self, text):
-        if self._paused.is_set():
-            return   # 暂停期间不处理提问
         text = (text or "").strip()
+
+        # ---- PTT：只收集转录，松开时统一作为一条提问提交（见 ptt_stop）----
+        if self._ptt_collecting:
+            if text and not is_echo(text, list(self._recent)):
+                self._ptt_parts.append(text)
+                self.emit_json({"type": "caption", "text": "，".join(self._ptt_parts)})
+            self._ptt_final_evt.set()
+            return
+
+        # ---- 实时通话：识别出有意义的问题才打断 ----
+        if self.mic_mode != "call":
+            return
         if not (text and is_meaningful(text)):
             print(f"[ASR] 忽略(噪声/语气词): {text!r}")
             self.emit_json({"type": "caption", "text": ""})
+            self._voice_release()   # 语音输入没形成提问：恢复播放
             return
         if is_echo(text, list(self._recent)):
             print(f"[ASR] 忽略(回声·与已播台词重合): {text!r}  ← 建议戴耳机")
             self.emit_json({"type": "caption", "text": ""})
+            self._voice_release()
             return
         # 识别到有意义的问题 —— 此时才真正打断当前播报
         print(f"[ASR] 提问: {text!r} -> 打断")
-        self.user_question = text
-        self.q_ready.set()
-        self.emit_json({"type": "question", "text": text})
-        if self.state in ("PLAYING", "ANSWERING"):
-            self._bump_gen()
-            self.interrupt.set()
-            self.emit_json({"type": "flush"})
-            self.set_state("LISTENING")
+        self._submit_question(text)
 
-    # ---------- 文字打断（无麦兜底）----------
-    def text_question(self, text):
-        """打字提问：播放中等效于一次语音打断；空闲时直接起一次问答。"""
-        text = (text or "").strip()
-        if not text:
-            return
+    # ---------- 提问注入（通话 / 文字 / 单轮语音共用）----------
+    def _submit_question(self, text):
+        """播放中：打断当前播报，触发问答+动态重排；暂停中：注入并恢复；空闲：一次性问答。"""
         self.emit_json({"type": "question", "text": text})
+        self._voice_paused = False
+        self._voice_seq += 1               # 使语音暂停的看门狗作废
         if self._worker and self._worker.is_alive():
             # 注入正在进行的播放循环
             self.user_question = text
             self.q_ready.set()
-            if self.state in ("PLAYING", "ANSWERING"):
+            if self._paused.is_set():
+                self.resume()              # 恢复后 _run 会先处理提问（回答+重排）再续播
+            elif self.state in ("PLAYING", "ANSWERING"):
                 self._bump_gen()
                 self.interrupt.set()
                 self.emit_json({"type": "flush"})
@@ -209,18 +299,102 @@ class WebSession:
             # 未在播放：直接起一次性问答（不改动脚本）
             threading.Thread(target=self._answer_once, args=(text,), daemon=True).start()
 
+    # ---------- 文字提问 ----------
+    def text_question(self, text):
+        """打字提问：播放中等效于一次语音打断；空闲时直接起一次问答。"""
+        text = (text or "").strip()
+        if not text:
+            return
+        self._submit_question(text)
+
     def _answer_once(self, text):
+        prev = "PAUSED" if self._paused.is_set() else "IDLE"
+        if not (self._worker and self._worker.is_alive()):
+            self._stop.clear()   # 「停止」之后也能独立问答（_answer/_EmitSink 受 _stop 门控）
         self.interrupt.clear()
         self._answer(text)
-        self.set_state("IDLE")
+        self.set_state(prev)
 
-    # ---------- 2) 开始播放 + 进入实时 ----------
+    # ---------- 通话模式（📞：持续收音 + VAD 判停自动打断，挂断才停）----------
+    def set_mic_mode(self, mode):
+        mode = "call" if mode == "call" else "off"
+        if mode == "call":
+            try:
+                self._ensure_asr()
+            except Exception as e:  # noqa: BLE001
+                self.emit_json({"type": "error", "message": f"语音连接失败：{e}"})
+                return
+            # 通话优先：清掉可能残留的 PTT 收集态，否则通话转录会被吞进 PTT 缓冲
+            self._ptt_reset()
+        self.mic_mode = mode
+        self.emit_json({"type": "mic_mode", "mode": mode})
+        print(f"[mic] 模式 -> {mode}")
+
+    def _ptt_reset(self):
+        self._ptt_seq += 1                 # 使在途的 ptt_stop 收尾作废
+        self._ptt_active = False
+        self._ptt_collecting = False
+        self._ptt_parts = []
+        self._ptt_final_evt.set()          # 解除 ptt_stop 可能的阻塞等待
+
+    # ---------- 单轮语音提问（🎙️：点击开始收音，再点停止 → 整段转录送 LLM）----------
+    def ptt_start(self):
+        if self.mic_mode == "call":
+            return   # 通话中音频通道归通话，单轮语音不可用
+        try:
+            self._ensure_asr()
+        except Exception as e:  # noqa: BLE001
+            self.emit_json({"type": "error", "message": f"语音连接失败：{e}"})
+            return
+        self._ptt_seq += 1
+        self._ptt_parts = []
+        self._ptt_final_evt.clear()
+        self._ptt_collecting = True
+        self._ptt_active = True
+        self._voice_hold()                 # 收音期间暂停播客，提交/取消后恢复
+        self.emit_json({"type": "ptt_ready"})
+
+    def ptt_cancel(self):
+        """取消本轮语音（不提交、不出提问）。"""
+        self._ptt_reset()
+        self._voice_release()
+        self.emit_json({"type": "caption", "text": ""})
+
+    def ptt_stop(self):
+        """松开：停止收音→补尾部静音促使 server_vad 出最终转录→整段作为一条提问。"""
+        if not self._ptt_collecting:
+            return
+        seq = self._ptt_seq
+        self._ptt_active = False
+        asr = self.asr
+        if asr and not self._ptt_final_evt.is_set():
+            silence = b"\x00" * int(config.MIC_SAMPLE_RATE * 2 * 0.2)   # 0.2s/帧
+            for _ in range(8):                                          # ≈1.6s > VAD_SILENCE_MS
+                if self._ptt_final_evt.is_set():
+                    break
+                asr.feed(silence)
+                time.sleep(0.06)
+        got = self._ptt_final_evt.wait(timeout=2.5)
+        if got:
+            time.sleep(0.3)   # 略等可能出现的第二段转录
+        if seq != self._ptt_seq:
+            return            # 期间用户又按下了新的一次：本次收尾作废
+        self._ptt_collecting = False
+        text = "，".join(p for p in self._ptt_parts if p).strip()
+        self._ptt_parts = []
+        self.emit_json({"type": "caption", "text": ""})
+        if text and is_meaningful(text):
+            self._submit_question(text)
+        else:
+            self._voice_release()          # 没识别出问题：恢复播放
+            self.emit_json({"type": "note", "text": "🎙️ 没听清，请再点一次重说"})
+
+    # ---------- 2) 开始播放（不开麦；打断靠文字/PTT/通话模式）----------
     def start(self):
         if not self.script or (self._worker and self._worker.is_alive()):
             return
         self._stop.clear()
         self._paused.clear()
-        self._start_asr()
         self._worker = threading.Thread(target=self._run, daemon=True)
         self._worker.start()
 
@@ -238,6 +412,7 @@ class WebSession:
     def resume(self):
         if not self._paused.is_set():
             return
+        self._voice_paused = False         # 手动继续也解除语音暂停标记
         self.interrupt.clear()
         self._paused.clear()
         self.set_state("PLAYING")
@@ -387,6 +562,14 @@ class WebSession:
                 self._wait_if_paused()            # 暂停点：恢复后从本行继续
                 if self._stop.is_set():
                     break
+                if self.q_ready.is_set():
+                    # 暂停中注入的提问（语音输入暂停后提交）：回答+重排，
+                    # 然后从重排后的内容继续——被打断的半行不重播。
+                    # _cur_idx 是最后在播/已播的行：中途被暂停时 =idx，行间暂停时 =idx-1，
+                    # 两种情况下重排都从 _cur_idx+1 开始，所以续播位置统一为 _cur_idx+1。
+                    self._qna_loop()
+                    idx = self._cur_idx + 1
+                    continue
                 self._cur_idx = idx
                 line = self.script[idx]
                 self._recent.append(line["text"])     # 供回声过滤匹配
@@ -419,9 +602,17 @@ class WebSession:
     # ---------- 停止 ----------
     def stop(self):
         self._stop.set()
+        self._feed_stop.set()
         self._paused.clear()
+        self.mic_mode = "off"
+        self._voice_paused = False
+        self._voice_seq += 1
+        self._ptt_active = False
+        self._ptt_collecting = False
+        self._ptt_final_evt.set()   # 解除可能阻塞的 ptt_stop 等待
         self.interrupt.set()
         self.emit_json({"type": "flush"})
+        self.emit_json({"type": "mic_mode", "mode": "off"})
         try:
             if self.asr:
                 self.asr.stop()
