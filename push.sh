@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 
-REMOTE_URL="https://git.bilibili.co/liangyihuang/interact-demo.git"
+REMOTE_URL="https://github.com/yikoko-liang/interactive-podcast.git"
 BRANCH="main"
 MSG="${1:-update: $(date '+%Y-%m-%d %H:%M')}"
 
